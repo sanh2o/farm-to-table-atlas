@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="pages_app.js"></script>
+<style>@media(max-width:600px){.ctrl-group,.global-controls{min-width:0;max-width:100%}.ctrl-select{width:100%;max-width:100%}}</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FarmToTable Atlas — Bidirectional Food Supply Observatory &amp; Logistics Game</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<div role="note" style="background:#EFE3C4;color:#1F272D;font:500 13px/1.45 system-ui,sans-serif;padding:7px 16px;text-align:center">Teaching model: prices, distances and losses are illustrative estimates, not sourced figures. Links between named companies and suppliers in the US pack are unverified.</div>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-emblem">🌱</div>
+        <div>
+          <h1>FarmToTable Atlas</h1>
+          <p class="brand-sub">Bidirectional Supply-Chain Observatory · Pareto 80/20 · Margins &amp; Logistics Game</p>
+        </div>
+      </div>
+
+      <div class="global-controls">
+        <label class="ctrl-group" title="Switch active geography pack (or import new ones in Custom Mapper)">
+          <span class="ctrl-label">Geography</span>
+          <select id="geoSelect" class="ctrl-select"></select>
+        </label>
+
+        <label class="ctrl-group hidden" id="citySelectGroup" title="Switch destination US city to recalculate distances, transit time &amp; freight costs live">
+          <span class="ctrl-label">Destination City</span>
+          <select id="citySelect" class="ctrl-select"></select>
+        </label>
+
+        <div class="ctrl-group" title="Aggregate or disaggregate origin nodes dynamically">
+          <span class="ctrl-label">Granularity</span>
+          <div class="segmented" id="granularityToggle">
+            <button data-gran="macro">Macro</button>
+            <button data-gran="meso">Meso</button>
+            <button data-gran="micro" class="active">Micro</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group" title="Toggle between local currency and normalized USD">
+          <span class="ctrl-label">Currency</span>
+          <div class="segmented" id="currencyToggle">
+            <button data-curr="local" class="active" id="currLocalBtn">Local</button>
+            <button data-curr="usd">USD $</button>
+          </div>
+        </div>
+
+        <button id="pointersToggle" class="pill-btn active" title="Toggle educational pointers and annotations">
+          💡 Pointers: ON
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Tab Navigation -->
+    <nav class="tabbar" id="mainNav">
+      <button class="tab-btn active" data-tab="sankey">🌊 Fluid Sankey Flow</button>
+      <button class="tab-btn" data-tab="atlas">🗺️ Bidirectional Map &amp; 8-Stages</button>
+      <button class="tab-btn" data-tab="pareto">📊 Pareto 80/20 &amp; Variety</button>
+      <button class="tab-btn" data-tab="game">🎮 Supply Chain Game</button>
+      <button class="tab-btn" data-tab="shock">⚡ Shock &amp; Margin Lab</button>
+      <button class="tab-btn" data-tab="builder">🛠️ Map Anything &amp; Geo Packs</button>
+      <button class="tab-btn" data-tab="reference">📐 8-Stage Spine &amp; Notes</button>
+    </nav>
+
+    <!-- Geography KPI Ribbon -->
+    <section class="kpi-ribbon" id="kpiRibbon"></section>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+      <!-- TAB 0: FLUID SANKEY FLOW EXPLORER -->
+      <section class="tab-panel active" id="tab-sankey">
+        <div class="sankey-top-bar">
+          <div class="quick-chips" id="sankeyQuickChips"></div>
+          <div class="sankey-controls">
+            <div class="segmented small" id="sankeyDirToggle">
+              <button data-dir="table_to_farm" class="active">🍽️ → 🌾 Table to Farm</button>
+              <button data-dir="farm_to_table">🌾 → 🍽️ Farm to Table</button>
+            </div>
+            <div class="segmented small" id="sankeyWeightToggle" title="Scale ribbon thickness by Mass, Cost, or Food-Miles">
+              <button data-weight="mass" class="active">Mass (g)</button>
+              <button data-weight="cost">Cost ($)</button>
+              <button data-weight="food_miles">Food-Miles</button>
+            </div>
+            <div class="segmented small" id="sankeyModeToggle" title="Switch Sankey structure &amp; color encoding">
+              <button data-mode="physical" class="active">🌊 Physical</button>
+              <button data-mode="value">💰 + Margins</button>
+              <button data-mode="age">⏱️ Age Heat</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card sankey-card">
+          <div class="card-header">
+            <div>
+              <div class="breadcrumb-bar" id="sankeyBreadcrumbs"></div>
+              <h2 id="sankeyTitle">Fluid Supply-Chain Sankey</h2>
+              <p class="card-sub" id="sankeySubtitle">Hover any ribbon or node to trace its complete path · Click any node with a white center dot to glide fluidly through the web · Drag to pan, scroll to zoom</p>
+            </div>
+            <div class="btn-row">
+              <button id="sankeyBackBtn" class="pill-btn small" disabled>← Back</button>
+              <button id="sankeyZoomInBtn" class="pill-btn small" title="Zoom in">＋</button>
+              <button id="sankeyZoomOutBtn" class="pill-btn small" title="Zoom out">－</button>
+              <button id="sankeyResetCamBtn" class="pill-btn small">⟲ Fit</button>
+              <button id="sankeyPauseBtn" class="pill-btn small">⏸ Pause</button>
+              <button id="sankeyOpenMapBtn" class="pill-btn small accent">🗺️ Open Map &amp; 8-Stage</button>
+            </div>
+          </div>
+
+          <div class="pointer-banner" id="sankeyPointerBanner" style="margin-bottom:10px;"></div>
+
+          <div class="canvas-wrap sankey-canvas-wrap">
+            <canvas id="fluidSankeyCanvas" width="1420" height="620"></canvas>
+            <div class="map-tooltip hidden" id="sankeyTooltip"></div>
+          </div>
+
+          <div class="sankey-footer" id="sankeyFooterLegend"></div>
+        </div>
+      </section>
+
+      <!-- TAB 1: BIDIRECTIONAL ATLAS -->
+      <section class="tab-panel" id="tab-atlas">
+        <div class="direction-bar">
+          <div class="direction-switcher">
+            <button id="dirTableToFarm" class="dir-btn active">
+              <span class="dir-icon">🍽️ → 🌾</span>
+              <span>
+                <strong>Table → Farm</strong>
+                <small>Deconstruct any final dish backward to origins</small>
+              </span>
+            </button>
+            <button id="dirFlipBtn" class="flip-icon-btn" title="Flip mapping direction">⇄</button>
+            <button id="dirFarmToTable" class="dir-btn">
+              <span class="dir-icon">🌾 → 🍽️</span>
+              <span>
+                <strong>Farm → Table</strong>
+                <small>Trace a raw crop forward to all dishes &amp; co-products</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="entity-picker">
+            <label for="entitySelect" id="entitySelectLabel">Final Food Product:</label>
+            <select id="entitySelect" class="ctrl-select wide"></select>
+          </div>
+        </div>
+
+        <!-- Pointer Banner -->
+        <div class="pointer-banner" id="atlasPointerBanner"></div>
+
+        <!-- Atlas Hero Grid: Map Canvas + Quick Telemetry -->
+        <div class="atlas-hero-grid">
+          <div class="card map-card">
+            <div class="card-header">
+              <div>
+                <h2 id="mapTitle">Live Supply-Chain Cartography</h2>
+                <p class="card-sub" id="mapSubtitle">Click any origin pin to inspect pointers or flip direction</p>
+              </div>
+              <div class="map-toolbar">
+                <div class="segmented small" id="mapViewMode">
+                  <button data-view="auto" class="active">Auto Fit</button>
+                  <button data-view="regional">Regional</button>
+                  <button data-view="world">World</button>
+                </div>
+                <button id="mapPauseBtn" class="pill-btn small">⏸ Pause Flow</button>
+              </div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="supplyMapCanvas" width="960" height="460"></canvas>
+              <div class="map-tooltip hidden" id="mapTooltip"></div>
+            </div>
+            <div class="map-legend" id="mapLegend"></div>
+          </div>
+
+          <div class="card summary-card">
+            <div class="card-header">
+              <h2 id="summaryCardTitle">Plate Telemetry</h2>
+              <span class="badge" id="varietyBadge">Variety</span>
+            </div>
+            <div id="atlasSummaryMetrics"></div>
+            <div class="misc-callout" id="atlasMiscCallout"></div>
+          </div>
+        </div>
+
+        <!-- Standardized 8-Stage Spine -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Standardized 8-Stage Intermediate Spine (Harvest → Table)</h2>
+              <p class="card-sub">Comparable step-by-step elapsed time, gross margin, transport cost &amp; post-harvest shrinkage</p>
+            </div>
+            <span class="badge accent" id="activeStepsBadge">8 / 8 Stages</span>
+          </div>
+          <div id="stageSpineContainer" class="stage-spine-grid"></div>
+        </div>
+
+        <!-- Bidirectional Deep Dive Grid -->
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 id="leftDeepTitle">⏱️ Age of Every Bite (Ingredient Journey Gantt)</h2>
+                <p class="card-sub" id="leftDeepSub">Click any ingredient to flip into Farm → Table forward trace</p>
+              </div>
+              <span class="badge" id="ageSpreadBadge"></span>
+            </div>
+            <div id="leftDeepContent"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 id="rightDeepTitle">💰 Margin &amp; Transport Cost Waterfall</h2>
+                <p class="card-sub" id="rightDeepSub">Where every rupee/dollar of the final price actually goes</p>
+              </div>
+              <span class="badge green" id="farmerShareBadge"></span>
+            </div>
+            <div id="rightDeepContent"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: PARETO 80/20 & GEOGRAPHIC VARIETY -->
+      <section class="tab-panel" id="tab-pareto">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Pareto 80/20 Concentration &amp; Geographic Variety Observatory</h2>
+              <p class="card-sub">Inspect which top origins or ingredients drive 80% of mass, cost, food-miles, or elapsed age—and what hides in the Miscellaneous bucket</p>
+            </div>
+            <div class="pareto-controls">
+              <select id="paretoProductSelect" class="ctrl-select"></select>
+              <div class="segmented small" id="paretoLensToggle">
+                <button data-lens="mass" class="active">Mass %</button>
+                <button data-lens="cost">Cost $</button>
+                <button data-lens="food_miles">Food-Miles</button>
+                <button data-lens="age">Journey Age</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pareto-kpi-row" id="paretoKpiRow"></div>
+
+          <div class="two-col-grid">
+            <div>
+              <h3 class="sub-heading">Origin Regions Pareto Curve (<span id="paretoGranLabel">Micro</span>)</h3>
+              <div class="chart-box">
+                <canvas id="paretoOriginsCanvas" width="560" height="310"></canvas>
+              </div>
+            </div>
+            <div>
+              <h3 class="sub-heading">Ingredient Cost vs Mass Pareto</h3>
+              <div class="chart-box">
+                <canvas id="paretoIngredientsCanvas" width="560" height="310"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Explicit Misc / Rest Bucket Deep Inspector -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>🧺 Miscellaneous / Rest Bucket Inspector (Counted Long Tail)</h2>
+              <p class="card-sub">No opaque "Other" slices—every long-tail bucket tracks explicit sub-region counts, smallholder clusters, and swing examples</p>
+            </div>
+            <span class="badge warn" id="miscTotalBadge"></span>
+          </div>
+          <div id="miscInspectorBody"></div>
+        </div>
+
+        <!-- Geography-Wide Comparison Matrix -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Geographic Variety Matrix — All Products in Active Pack</h2>
+              <p class="card-sub">Click any row to inspect it in the Bidirectional Atlas</p>
+            </div>
+          </div>
+          <div class="table-wrap" id="varietyMatrixTable"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SUPPLY CHAIN VISUAL GAME -->
+      <section class="tab-panel" id="tab-game">
+        <div class="game-mode-bar">
+          <button class="game-tab active" data-gmode="route_builder">
+            <strong>🚚 Mode 1: Route &amp; Step Builder</strong>
+            <small>Assemble standardized steps &amp; freight in either direction, then animate live dispatch!</small>
+          </button>
+          <button class="game-tab" data-gmode="margin_detective">
+            <strong>🎯 Mode 2: Margin &amp; Age Detective</strong>
+            <small>Guess farmer margins, rank freshest-to-oldest bites, and hunt the Pareto 80%!</small>
+          </button>
+          <button class="game-tab" data-gmode="leaderboard">
+            <strong>🏆 High Scores &amp; Run Log</strong>
+            <small>Persistent SQLite scorecard across all geographies</small>
+          </button>
+        </div>
+
+        <div id="gameWorkspace"></div>
+      </section>
+
+      <!-- TAB 4: SHOCK & MARGIN LAB -->
+      <section class="tab-panel" id="tab-shock">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>⚡ Supply-Chain Shock, Margin &amp; Cold-Chain Stress Simulator</h2>
+              <p class="card-sub">Trigger real-world shocks or reforms (fuel spikes, Suez delays, cold-chain failure, FPO disintermediation) and watch margins, age &amp; spoilage shift live</p>
+            </div>
+            <select id="shockProductSelect" class="ctrl-select"></select>
+          </div>
+
+          <div class="shock-presets" id="shockPresetsRow"></div>
+
+          <div class="shock-layout">
+            <div class="shock-sliders" id="shockSlidersBox"></div>
+            <div class="shock-results" id="shockResultsBox"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: CUSTOM MAPPER & GEO PACKS -->
+      <section class="tab-panel" id="tab-builder">
+        <div class="two-col-grid">
+          <!-- Add Custom Product -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>🍽️ Map a New Final Food Product (Table → Farm)</h2>
+                <p class="card-sub">Combine existing sources in this geography to auto-compute Pareto, margins, age &amp; variety</p>
+              </div>
+            </div>
+            <form id="customProductForm" class="builder-form">
+              <div class="form-row">
+                <label>Dish / Product Name
+                  <input type="text" name="name" placeholder="e.g., Pune Misal Pav or Maple Salmon Bowl" required />
+                </label>
+                <label>Icon
+                  <input type="text" name="icon" value="🍛" maxlength="4" />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Category
+                  <input type="text" name="category" value="Custom Dish" />
+                </label>
+                <label>Kitchen Prep Cost (USD)
+                  <input type="number" step="0.05" name="prep_cost_usd" value="0.65" />
+                </label>
+                <label>Table Margin (USD)
+                  <input type="number" step="0.05" name="prep_margin_usd" value="1.25" />
+                </label>
+              </div>
+              <label>Description &amp; Supply Pointer
+                <input type="text" name="description" placeholder="What makes this dish's food shed interesting?" />
+              </label>
+
+              <div class="ing-builder-head">
+                <strong>Ingredients (grams per serving)</strong>
+                <button type="button" id="addIngRowBtn" class="pill-btn small">+ Add Ingredient</button>
+              </div>
+              <div id="customIngRows" class="ing-rows-box"></div>
+
+              <button type="submit" class="primary-btn">Save Custom Product &amp; Open in Atlas</button>
+              <div id="customProdMsg" class="form-msg"></div>
+            </form>
+          </div>
+
+          <!-- Add Custom Source -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>🌾 Map a New Raw Source (Farm → Table)</h2>
+                <p class="card-sub">Define origin sheds, explicit Misc bucket counts, and active stages among S1–S8</p>
+              </div>
+            </div>
+            <form id="customSourceForm" class="builder-form">
+              <div class="form-row">
+                <label>Raw Food Source Name
+                  <input type="text" name="name" placeholder="e.g., Nagpur Oranges or Hokkaido Scallops" required />
+                </label>
+                <label>Icon
+                  <input type="text" name="icon" value="🍊" maxlength="4" />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Category
+                  <select name="category">
+                    <option>Produce</option>
+                    <option>Grain &amp; Pulse</option>
+                    <option>Dairy &amp; Protein</option>
+                    <option>Spice &amp; Oilseed</option>
+                    <option>Beverage &amp; Cocoa</option>
+                  </select>
+                </label>
+                <label>Farm-Gate ($/kg)
+                  <input type="number" step="0.05" name="farm_gate_usd_per_kg" value="0.55" required />
+                </label>
+                <label>Perishability
+                  <select name="perishability_tier">
+                    <option value="ultra_fresh">Ultra Fresh</option>
+                    <option value="fresh" selected>Fresh</option>
+                    <option value="chilled">Chilled</option>
+                    <option value="semi_stable">Semi-Stable</option>
+                    <option value="shelf_stable">Shelf-Stable</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Primary Origin Name (Top Pareto)
+                  <input type="text" name="origin1_name" placeholder="e.g., Warud &amp; Katol (Nagpur)" required />
+                </label>
+                <label>Share %
+                  <input type="number" name="origin1_share" value="58" min="10" max="90" />
+                </label>
+                <label>Dist (km)
+                  <input type="number" name="origin1_dist" value="780" />
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Origin Lat
+                  <input type="number" step="0.01" name="origin1_lat" value="21.15" />
+                </label>
+                <label>Origin Lon
+                  <input type="number" step="0.01" name="origin1_lon" value="79.09" />
+                </label>
+                <label>Freight Mode
+                  <select name="freight_mode">
+                    <option value="ambient_truck">Ambient Truck</option>
+                    <option value="reefer_truck">Reefer Truck</option>
+                    <option value="rail_freight">Rail Freight</option>
+                    <option value="ocean_container">Ocean Container</option>
+                    <option value="air_freight">Air Freight</option>
+                    <option value="tractor_local">Local Tractor</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>Misc Bucket Share %
+                  <input type="number" name="misc_share" value="18" min="0" max="60" />
+                </label>
+                <label>Misc Sub-Regions Count
+                  <input type="number" name="misc_subregions" value="12" min="1" />
+                </label>
+                <label>Misc Producer Clusters
+                  <input type="number" name="misc_clusters" value="340" min="1" />
+                </label>
+              </div>
+              <label>Misc Example Regions (comma separated)
+                <input type="text" name="misc_examples" value="Amravati, Wardha, Chhindwara, Jhalawar" />
+              </label>
+              <label>Domain Pointer Note
+                <input type="text" name="pointer_note" placeholder="Key logistical insight about this crop..." />
+              </label>
+              <button type="submit" class="primary-btn">Save Custom Source &amp; Trace Forward</button>
+              <div id="customSrcMsg" class="form-msg"></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Geography Pack Extensibility Studio -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>🌍 Geography Pack Studio — Endless Rebuild for Any Geography &amp; Granularity</h2>
+              <p class="card-sub">Export the current geography pack as JSON, edit/clone it for any city, state, or rural district, or load our ready-made Tokyo Metro starter pack</p>
+            </div>
+            <div class="btn-row">
+              <button id="exportGeoBtn" class="pill-btn">⬇ Export Active Pack JSON</button>
+              <button id="loadTokyoSampleBtn" class="pill-btn accent">🇯🇵 Load Sample Tokyo Pack JSON</button>
+            </div>
+          </div>
+          <textarea id="geoPackJsonBox" class="json-editor" rows="10" placeholder="Click 'Export Active Pack JSON' or 'Load Sample Tokyo Pack JSON', customize, then click Import..."></textarea>
+          <div class="btn-row" style="margin-top:10px;">
+            <button id="importGeoBtn" class="primary-btn">⬆ Import Geography Pack into SQLite</button>
+            <span id="importGeoMsg" class="form-msg"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: 8-STAGE REFERENCE & NOTES -->
+      <section class="tab-panel" id="tab-reference">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📐 Canonical 8-Stage Supply-Chain Reference &amp; Freight Cost Benchmarks</h2>
+              <p class="card-sub">The universal spine used to standardize step counts, elapsed journeys, margins, and spoilage across all geographies</p>
+            </div>
+          </div>
+          <div id="referenceStagesGrid" class="ref-grid"></div>
+          <h3 class="sub-heading" style="margin-top:20px;">Freight Mode Benchmarks (Cost · Speed · CO₂ · Cold-Chain)</h3>
+          <div id="referenceFreightGrid" class="freight-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📝 Persistent Supply-Chain Research Notes</h2>
+              <p class="card-sub">Capture ideas for new geography packs, mandi margins, or game challenges (saved to SQLite)</p>
+            </div>
+          </div>
+          <form id="noteForm" class="note-form">
+            <input type="text" name="title" placeholder="Note title (e.g., Add Pune Misal or Vidarbha Cotton-Oil link)" required />
+            <input type="text" name="body" placeholder="Observation, data pointer, or granularity idea..." required />
+            <button type="submit" class="primary-btn">Add Note</button>
+          </form>
+          <div id="notesList" class="notes-list"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./map_canvas.js"></script>
+  <script src="./sankey_canvas.js"></script>
+  <script src="./charts.js"></script>
+  <script src="./game.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

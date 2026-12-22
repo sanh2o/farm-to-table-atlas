@@ -1,5 +1,7 @@
 # FarmToTable Atlas — Bidirectional Farm-to-Table Supply Observatory & Game
 
+**Live page:** https://sanh2o.github.io/farm-to-table-atlas/. It needs no server: answers are prepared in advance, and custom inputs run this repository's own Python in your browser (Pyodide).
+
 A modular, zero-dependency observatory and visually interactive logistics game for mapping food supply chains in **both directions** (`Table → Farm` and `Farm → Table`), analyzing **Pareto 80/20 concentration**, **Geographic Variety (Shannon $H'$, HHI, Food-Miles)**, **Standardized 8-Stage Intermediate Steps**, **Journey Age ("Age of Every Bite")**, **Tier-by-Tier Margins & Transportation Costs**, and **Explicit Counted Miscellaneous/Rest Buckets** across endlessly extensible geography packs.
 
 ![Sankey view: a Mumbai mango lassi traced back to the farms its ingredients come from](docs/screenshots/01_sankey.png)
